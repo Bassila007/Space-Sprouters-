@@ -1,0 +1,1587 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Space Sprouters: Farm Simulator</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Custom styles for the futuristic space theme and game elements */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #080c10; /* Very dark background */
+            color: #e6e6e6;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 1rem;
+        }
+
+        .game-container {
+            width: 100%;
+            max-width: 1200px;
+            background-color: #10151d; /* Dark card background */
+            box-shadow: 0 0 40px rgba(0, 200, 255, 0.1); /* Subtle blue glow */
+            border: 1px solid #2d3748;
+            /* Added margin-bottom for better scrolling on mobile when keyboard pops up */
+            margin-bottom: 2rem; 
+        }
+
+        .plot {
+            width: 100%;
+            padding-bottom: 100%; /* Creates a square aspect ratio */
+            position: relative;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+            border: 3px solid #1a202c;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+        }
+
+        .plot:hover {
+            transform: scale(1.05) translateY(-2px);
+            border-color: #00bcd4; /* Teal glow */
+            box-shadow: 0 0 20px rgba(0, 220, 255, 0.7);
+        }
+        
+        .plot-content {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+        }
+
+        .action-button {
+            transition: all 0.2s;
+            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.5);
+        }
+
+        .action-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 15px rgba(0, 0, 0, 0.6);
+        }
+
+        .action-button:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            transform: none;
+            box-shadow: none;
+        }
+        
+        /* Custom backgrounds for plot stages */
+        .bg-empty { background-color: #1a202c; }
+        .bg-plowed { background-color: #382d24; } /* Tilled soil color */
+        .bg-sown { background-color: #1f301f; }
+        .bg-growing { background-color: #2b451d; }
+        .bg-harvestable { background-color: #4a3d0f; border: 3px solid #ffce5c; } /* Yellow border for attention */
+        
+        .icon-large {
+            font-size: 4.5rem; /* Text size equivalent to text-7xl */
+            line-height: 1;
+        }
+
+        .modal-overlay {
+            background-color: rgba(0, 0, 0, 0.85);
+        }
+
+        .icon-small {
+            font-size: 1.25rem;
+            margin-right: 0.5rem;
+        }
+        
+        /* --- Animation for Growth --- */
+        @keyframes pulse-growth {
+            0%, 100% { opacity: 0.9; }
+            50% { opacity: 1.0; }
+        }
+
+        .animate-growth {
+            animation: pulse-growth 2s infinite alternate;
+            transition: transform 0.5s ease-out; 
+            transform: scale(var(--growth-scale, 0.5)); 
+        }
+        
+        /* Avatar Action Animation - Increased intensity */
+        @keyframes avatar-action {
+            0% { transform: scale(1) translateY(0); }
+            50% { transform: scale(1.5) rotate(10deg) translateY(-10px); } /* Increased jump and rotation */
+            100% { transform: scale(1) translateY(0); }
+        }
+
+        .animate-action {
+            animation: avatar-action 0.35s ease-in-out; /* Slightly longer duration for the new effect */
+        }
+
+        /* Styling for the new guide table */
+        #guideModal table, #marketModal table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 1rem;
+            text-align: left;
+        }
+        #guideModal th, #guideModal td, #marketModal th, #marketModal td {
+            padding: 0.75rem;
+            border-bottom: 1px solid #2d3748;
+        }
+        #guideModal th, #marketModal th {
+            background-color: #202630;
+            color: #4fd1c5; /* Teal header text */
+            font-weight: bold;
+        }
+        #guideModal td, #marketModal td {
+            background-color: #1a202c;
+            color: #e6e6e6;
+        }
+        
+        /* Custom styling for avatar/color selection */
+        .color-swatch:hover {
+            opacity: 0.8;
+        }
+        .color-swatch.border-white {
+            border-color: white !important;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="gameApp" class="game-container rounded-3xl p-6 lg:p-12">
+
+        <!-- Header -->
+        <h1 class="text-4xl lg:text-6xl font-black text-center mb-8 bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 to-green-500 tracking-wider">
+            <span class="text-5xl lg:text-7xl">🚀</span> SPACE SPROUTERS <span class="text-5xl lg:text-7xl">🪴</span>
+        </h1>
+        
+        <!-- Loading Indicator for Firebase/Auth -->
+        <div id="loadingIndicator" class="text-center text-teal-400 text-xl font-bold p-4">
+            Initializing Mission Control...
+        </div>
+
+        <div id="startScreen" class="text-center hidden">
+            <p class="text-lg mb-8 text-gray-300 max-w-2xl mx-auto">Your mission: Colonize a new world by farming. Manage the unpredictable climate, choose the right seeds, and turn a massive profit for the space colony!</p>
+            <p class="text-xl font-bold mb-6 text-yellow-300">Objective: Unlock all crops and reach <span class="text-green-400">💰4000 Credits</span>.</p>
+            
+            <!-- Player Customization Section -->
+            <div class="mb-10 p-6 bg-gray-900 border border-purple-500 rounded-xl max-w-lg mx-auto shadow-2xl space-y-6">
+                <h2 class="text-3xl font-extrabold text-purple-400">Customize Your Sprouter</h2>
+
+                <!-- Name Input -->
+                <div>
+                    <label for="playerNameInput" class="block text-xl font-bold mb-2 text-gray-300">Pilot Name:</label>
+                    <input type="text" id="playerNameInput" value="Astro-Farmer" maxlength="20" class="w-full p-3 rounded-lg bg-gray-800 border border-gray-600 text-white text-lg focus:ring-purple-500 focus:border-purple-500 text-center">
+                </div>
+
+                <!-- Avatar Selector -->
+                <div>
+                    <label class="block text-xl font-bold mb-2 text-gray-300">Choose Avatar:</label>
+                    <div id="avatarSelector" class="flex justify-center space-x-4">
+                        <!-- Buttons populated by JS -->
+                    </div>
+                </div>
+
+                <!-- Color Selector -->
+                <div>
+                    <label class="block text-xl font-bold mb-2 text-gray-300">Theme Color:</label>
+                    <div id="colorSelector" class="flex justify-center space-x-3">
+                        <!-- Color Swatches populated by JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Climate Mode Selection -->
+            <div class="mb-10 p-6 bg-gray-900 border border-teal-500 rounded-xl max-w-sm mx-auto shadow-2xl">
+                <label for="climateModeSelect" class="block text-2xl font-extrabold mb-4 text-teal-400">
+                    Select Mission Climate Zone:
+                </label>
+                <select id="climateModeSelect" class="w-full p-4 rounded-xl bg-gray-800 border border-gray-600 text-white text-lg focus:ring-teal-500 focus:border-teal-500 appearance-none cursor-pointer">
+                    <!-- Options populated by JS -->
+                </select>
+            </div>
+
+            <!-- Start Button -->
+            <button id="startButton" class="bg-gradient-to-r from-green-500 to-teal-500 hover:from-green-600 hover:to-teal-600 text-white font-black py-4 px-12 rounded-full shadow-2xl text-3xl action-button transform active:scale-95">
+                Start New Mission ➡️
+            </button>
+        </div>
+
+        <!-- Main Game UI (Hidden initially) -->
+        <div id="gameUI" class="hidden">
+            
+            <!-- Stats Bar (Updated to 6 columns for Player Info) -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4 mb-8 p-5 bg-gray-800 rounded-xl border-t-4 border-teal-500 shadow-xl">
+                
+                <!-- Player Info Block -->
+                <div class="text-center col-span-2 sm:col-span-1 lg:col-span-1 p-2 bg-gray-700 rounded-lg">
+                    <!-- Avatar Display - now targeted for animation -->
+                    <p id="playerAvatarDisplay" class="text-4xl lg:text-5xl mb-1">🧑‍🚀</p>
+                    <p class="text-sm font-semibold text-gray-400">Pilot</p>
+                    <p id="playerNameDisplay" class="text-2xl font-extrabold text-green-400 truncate">Astro-Farmer</p>
+                </div>
+
+                <!-- Added Pilot ID -->
+                <div class="text-center col-span-2 sm:col-span-1 lg:col-span-1 p-2 bg-gray-700 rounded-lg">
+                    <p class="text-xs font-semibold text-gray-400 truncate">Pilot ID (for saving)</p>
+                    <p id="currentUserId" class="text-sm lg:text-base font-extrabold text-yellow-300 break-all truncate">loading...</p>
+                </div>
+                
+                <div class="text-center">
+                    <p class="text-xl font-semibold text-fuchsia-400">Level</p>
+                    <p id="currentLevel" class="text-4xl font-extrabold text-white">--</p>
+                </div>
+
+                <div class="text-center">
+                    <p class="text-xl font-semibold text-yellow-400">Day</p>
+                    <p id="currentDay" class="text-4xl font-extrabold text-white">1</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-xl font-semibold text-green-400">Credits</p>
+                    <p id="currentMoney" class="text-4xl font-extrabold text-white">500</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-xl font-semibold text-blue-400">Temp (°C)</p>
+                    <p id="climateTemp" class="text-4xl font-extrabold text-white">--</p>
+                </div>
+                <div class="text-center">
+                    <p class="text-xl font-semibold text-sky-400">Rain (mm)</p>
+                    <p id="climateRain" class="text-4xl font-extrabold text-white">--</p>
+                </div>
+            </div>
+
+            <!-- Alert Messages Container -->
+            <div class="space-y-4 mb-8">
+                <!-- Daily Market Alert (NEW) -->
+                <div id="marketDescriptionDisplay" class="p-4 bg-blue-900 border border-blue-600 rounded-lg text-center font-bold text-blue-200 shadow-lg hidden">
+                    <!-- Content inserted by JS (Dynamic Market Description) -->
+                </div>
+
+                <!-- Daily Challenge Alert (Environmental) -->
+                <div id="dailyChallengeDisplay" class="p-4 bg-yellow-900 border border-yellow-600 rounded-lg text-center font-bold text-yellow-200 shadow-lg hidden">
+                    <!-- Content inserted by JS (Environmental Challenge) -->
+                </div>
+                
+                <!-- Market Condition Display (Global Modifier) -->
+                <div id="marketConditionDisplay" class="p-4 bg-purple-900 border border-purple-600 rounded-lg text-center font-bold text-purple-200 shadow-lg hidden">
+                    <!-- Content inserted by JS (Market Condition) -->
+                </div>
+
+                <!-- Climate Challenge Alert -->
+                <div id="climateChallenge" class="p-4 hidden bg-red-800 border border-red-600 rounded-lg text-center font-bold text-red-100 text-base shadow-lg">
+                    <!-- Content inserted by JS -->
+                </div>
+            </div>
+
+            <!-- Plots Grid -->
+            <div id="plotsGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-6 mb-8">
+                <!-- Plot tiles will be generated here -->
+            </div>
+
+            <!-- Game Controls -->
+            <div class="flex flex-col sm:flex-row justify-center items-center gap-4">
+                <button id="nextDayButton" class="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-black py-4 px-8 rounded-full shadow-2xl text-xl action-button transform active:scale-95 w-full sm:w-auto">
+                    End Day <span>▶️</span>
+                </button>
+                <!-- NEW Market Button -->
+                 <button onclick="openMarketModal()" class="bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 text-white font-black py-4 px-8 rounded-full shadow-2xl text-xl action-button transform active:scale-95 w-full sm:w-auto">
+                    <span class="text-2xl mr-2">💰</span> Open Market
+                </button>
+                <button onclick="openGuideModal()" class="bg-gradient-to-r from-teal-500 to-cyan-500 hover:from-teal-600 hover:to-cyan-600 text-white font-black py-4 px-8 rounded-full shadow-2xl text-xl action-button transform active:scale-95 w-full sm:w-auto">
+                    <span class="text-2xl mr-2">📚</span> Farming Guide
+                </button>
+            </div>
+            
+            <!-- Game Over / Win Message -->
+            <div id="gameEndMessage" class="hidden fixed inset-0 z-50 flex items-center justify-center modal-overlay">
+                <div class="bg-gray-900 p-10 rounded-2xl shadow-neon-blue text-center max-w-md border border-teal-500">
+                    <h2 id="endTitle" class="text-5xl font-extrabold mb-4 text-green-400"></h2>
+                    <p id="endText" class="text-xl mb-8 text-gray-300"></p>
+                    <button onclick="window.location.reload()" class="bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold py-3 px-8 rounded-full action-button">
+                        Restart Mission
+                    </button>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- Plot Action Modal (Existing Modal) -->
+    <div id="actionModal" class="hidden fixed inset-0 z-40 flex items-center justify-center modal-overlay">
+        <div class="bg-gray-900 p-8 rounded-2xl shadow-2xl max-w-lg w-full border border-teal-700">
+            <h3 id="modalTitle" class="text-3xl font-extrabold mb-6 text-center text-teal-400">Plot Maintenance Unit</h3>
+            <div id="modalContent">
+                <!-- Current Plot Status -->
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6 text-xl p-4 border border-gray-700 rounded-xl bg-gray-800">
+                    <div>
+                        <p class="font-semibold text-gray-400">Status:</p> 
+                        <span id="plotStatusText" class="font-bold text-white"></span>
+                    </div>
+                    <div>
+                        <p class="font-semibold text-gray-400">Crop:</p> 
+                        <span id="plotCropText" class="font-bold text-white"></span>
+                    </div>
+                     <div>
+                        <p class="font-semibold text-gray-400">Progress:</p> 
+                        <span id="plotGrowthText" class="font-bold text-white"></span>
+                    </div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div id="actionButtons" class="grid grid-cols-2 gap-4">
+                    <!-- Buttons generated by JS -->
+                </div>
+
+                <!-- Seed Selection (Sow action) -->
+                <div id="seedSelection" class="mt-8 pt-6 border-t border-gray-700">
+                    <h4 class="text-2xl font-bold mb-4 text-yellow-300">Seed Bay Selection:</h4>
+                    <p id="levelUpMessage" class="text-sm text-green-400 mb-2 font-bold hidden"></p>
+                    <!-- Seed buttons generated by JS -->
+                </div>
+            </div>
+            
+            <button onclick="closeModal()" class="mt-8 w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-xl shadow-lg action-button">Close Interface</button>
+        </div>
+    </div>
+
+    <!-- NEW: Market Modal -->
+    <div id="marketModal" class="hidden fixed inset-0 z-40 flex items-center justify-center modal-overlay">
+        <div class="bg-gray-900 p-8 rounded-2xl shadow-2xl max-w-2xl w-11/12 h-5/6 overflow-y-auto border border-orange-700">
+            <h3 class="text-3xl font-extrabold mb-6 text-center text-orange-400">💰 Galactic Trade Exchange</h3>
+            
+            <p id="marketTrendDescription" class="text-lg font-bold p-3 rounded-lg bg-gray-800 mb-4 text-center">Market Status: Loading...</p>
+            
+            <table class="text-sm">
+                <thead>
+                    <tr>
+                        <th>Crop</th>
+                        <th>Current Price</th>
+                        <th>Inventory</th>
+                        <th>Sell All</th>
+                    </tr>
+                </thead>
+                <tbody id="marketTableBody">
+                    <!-- Market rows populated by JS -->
+                </tbody>
+            </table>
+
+            <p class="text-sm mt-4 text-gray-400">Note: All sales are affected by the Global Market Condition (currently: <span id="marketConditionInModal">--</span>).</p>
+
+            <button onclick="closeMarketModal()" class="mt-8 w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-xl shadow-lg action-button">Close Market</button>
+        </div>
+    </div>
+    
+    <!-- Farming Guide Modal (Existing Modal) -->
+    <div id="guideModal" class="hidden fixed inset-0 z-40 flex items-center justify-center modal-overlay">
+        <div class="bg-gray-900 p-8 rounded-2xl shadow-2xl max-w-4xl w-11/12 h-5/6 overflow-y-auto border border-cyan-700">
+            <h3 class="text-3xl font-extrabold mb-6 text-center text-cyan-400">📚 Global Crop Climate Guide</h3>
+            <p class="text-gray-400 mb-4 text-center">Reference this data to understand how temperature and rain affect your crops on Mars (where these rules are simplified).</p>
+            
+            <div class="text-sm">
+                <!-- Content hardcoded from the 'crop_climate_guide.md' file -->
+                <h4 class="text-xl font-semibold mb-3 text-teal-200">Essential Climate Conditions for Major Crops</h4>
+                
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Crop</th>
+                            <th>General Climate</th>
+                            <th>Ideal Weather Conditions for Growth</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <tr>
+                            <td>**Rice**</td>
+                            <td>Tropical and Subtropical</td>
+                            <td>Requires consistently **high temperatures** ($20^\circ C$ to $35^\circ C$) and **high humidity**. Needs abundant **rainfall** (over 100 cm) or reliable irrigation and standing water for the majority of the growing season.</td>
+                        </tr>
+                        <tr>
+                            <td>**Wheat**</td>
+                            <td>Temperate</td>
+                            <td>Needs **cool and moist weather** during the initial growth phase (winter/spring) and **warm, dry, and bright sunshine** at the time of harvest to ripen the grains perfectly. Frost is detrimental during flowering.</td>
+                        </tr>
+                        <tr>
+                            <td>**Maize (Corn)**</td>
+                            <td>Warm Temperate/Tropical</td>
+                            <td>Requires a **warm, frost-free season** with ample sunshine. Optimal temperature range is typically $21^\circ C$ to $27^\circ C$. Needs moderate to high **rainfall** (50-100 cm), especially during the flowering and grain-filling stages.</td>
+                        </tr>
+                        <tr>
+                            <td>**Cotton**</td>
+                            <td>Tropical and Subtropical</td>
+                            <td>Needs **high temperatures** ($21^\circ C$ to $30^\circ C$) and a long, sunny, and **frost-free period** (at least 200 days). Requires clear skies and bright sunshine during the boll-opening stage for high-quality fiber.</td>
+                        </tr>
+                        <tr>
+                            <td>**Coffee (Arabica)**</td>
+                            <td>Tropical Highlands</td>
+                            <td>Thrives in areas with moderate and **mild temperatures** (around $15^\circ C$ to $24^\circ C$) and high, well-distributed **rainfall**. It requires a short, well-defined **dry season** for flower bud formation and is highly susceptible to frost.</td>
+                        </tr>
+                        <tr>
+                            <td>**Potatoes**</td>
+                            <td>Cool Temperate</td>
+                            <td>Prefers a **cool climate** with temperatures between $15^\circ C$ and $20^\circ C$ during tuber development. Requires deep, moist, well-drained soil and suffers badly in high heat or prolonged drought.</td>
+                        </tr>
+                        <tr>
+                            <td>**Sugarcane**</td>
+                            <td>Tropical and Subtropical</td>
+                            <td>Requires a long, hot growing season with temperatures above $20^\circ C$ and heavy rainfall (75-150 cm). A slight drop in temperature during the ripening phase helps increase sugar content.</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <button onclick="closeGuideModal()" class="mt-8 w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-xl shadow-lg action-button">Close Guide</button>
+        </div>
+    </div>
+
+
+    <script type="module">
+        // --- Firebase Imports ---
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+
+        // --- Firebase Global Variables (Mandatory) ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : {};
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db, auth;
+        let userId = 'loading...';
+        let isAuthReady = false; 
+        let isDataLoaded = false;
+        
+        // --- Configuration ---
+        const PLOT_COUNT = 8;
+        const STARTING_MONEY = 500;
+        const PLOT_COST = 50;
+        
+        // --- Fertilizer Constants ---
+        const FERTILIZER_COST = 100;
+        const FERTILIZER_DAYS_REDUCTION = 2;
+        const FERTILIZER_YIELD_BONUS = 0.1;
+        const BASE_YIELD_QUANTITY = 8; // Avg quantity of crop harvested per plot
+
+        // --- Player Customization Config ---
+        const AVATARS = [
+            { emoji: '🧑‍🚀', name: 'Astronaut' },
+            { emoji: '🤖', name: 'Robot' },
+            { emoji: '👩‍🌾', name: 'Farmer' },
+            { emoji: '👽', name: 'Alien' },
+        ];
+
+        const COLORS = [
+            { css: 'text-green-400', name: 'Green', hex: '#48BB78' },
+            { css: 'text-yellow-400', name: 'Yellow', hex: '#ECC94B' },
+            { css: 'text-blue-400', name: 'Blue', hex: '#63B3ED' },
+            { css: 'text-red-400', name: 'Red', hex: '#F56565' },
+        ];
+
+        // --- Marketing Configuration (Global Multiplier) ---
+        const MARKETING_BONUSES = [
+            { name: 'Local Shop Demand Spike', description: 'All sales receive a global +20% bonus today!', modifier: 1.2, icon: '📈' },
+            { name: 'Supply Glut', description: 'All sales receive a global -15% penalty today.', modifier: 0.85, icon: '📉' },
+            { name: 'Normal Market Day', description: 'Standard global sales prices apply.', modifier: 1.0, icon: '⚖️' },
+            { name: 'Government Subsidy', description: 'All sales receive a global +10% bonus today.', modifier: 1.1, icon: '💰' },
+        ];
+
+
+        // --- New Level Configuration ---
+        const LEVELS = [
+            { goal: 0, name: 'Trainee Sprouter', unlocks: ['TOMATO'] }, 
+            { goal: 1000, name: 'Planetary Grower', unlocks: ['PADDY', 'WHEAT'] }, 
+            { goal: 2000, name: 'Astro-Botanist', unlocks: ['CORN', 'CARROT'] }, 
+            { goal: 3000, name: 'Cosmic Cultivator', unlocks: ['BRINJAL'] }, 
+            { goal: 4000, name: 'Galactic Farmer', unlocks: ['CASHEWNUT'] }, 
+        ];
+        const WIN_GOAL = LEVELS[LEVELS.length - 1].goal; 
+
+        // --- New Climate Configuration (Used to steer Gemini's climate generation) ---
+        const CLIMATE_MODES = {
+            GLOBAL: { name: 'Global Standard (Varied)', description: 'Use varied, general global conditions for a balanced challenge.', emoji: '🌎' },
+            KERALA: { name: 'Kerala, India (Tropical Monsoon)', description: 'Expect high humidity, frequent and heavy rain, and warm temperatures (18C to 35C).', emoji: '🌴' },
+            CHENNAI: { name: 'Chennai, India (Tropical Dry)', description: 'Expect very high temperatures (25C to 40C) and low, erratic rainfall.', emoji: '🔥' },
+            AMERICA: { name: 'Temperate Zone (USA)', description: 'Expect wide temperature swings (from -5C to 25C) and moderate, seasonal rainfall.', emoji: '🏞️' },
+        };
+
+
+        const CROP_TYPES = {
+            // NOTE: 'basePrice' replaces the old 'profit' value
+            TOMATO: { key: 'TOMATO', name: 'Tomato', baseGrowthTime: 4, waterNeed: 'Medium', basePrice: 100, cost: 20, emoji: '🍅', unlockedAt: 0 },
+            
+            // --- UPDATED UNLOCKS PER USER REQUEST ---
+            PADDY: { key: 'PADDY', name: 'Paddy', baseGrowthTime: 6, waterNeed: 'High', basePrice: 150, cost: 30, emoji: '🌾', unlockedAt: 100 }, // Was 1000
+            WHEAT: { key: 'WHEAT', name: 'Wheat', baseGrowthTime: 5, waterNeed: 'Medium', basePrice: 120, cost: 25, emoji: '🍞', unlockedAt: 300 }, // Was 1000
+            
+            CORN: { key: 'CORN', name: 'Corn', baseGrowthTime: 7, waterNeed: 'Low', basePrice: 180, cost: 40, emoji: '🌽', unlockedAt: 500 }, // Was 2000
+            CARROT: { key: 'CARROT', name: 'Carrot', baseGrowthTime: 5, waterNeed: 'Low', basePrice: 130, cost: 35, emoji: '🥕', unlockedAt: 500 }, // Aligned with CORN
+            
+            BRINJAL: { key: 'BRINJAL', name: 'Brinjal', baseGrowthTime: 6, waterNeed: 'High', basePrice: 220, cost: 50, emoji: '🍆', unlockedAt: 3000 }, 
+            
+            CASHEWNUT: { key: 'CASHEWNUT', name: 'Cashewnut', baseGrowthTime: 8, waterNeed: 'Medium', basePrice: 300, cost: 70, emoji: '🌰', unlockedAt: 4000 } 
+        };
+        
+        // --- Daily Challenge Configuration ---
+        const DAILY_CHALLENGES = [
+            { name: 'Seed Surplus Day', description: 'All seeds cost 50% less today!', icon: '🎁', type: 'costReduction', value: 0.5 },
+            { name: 'Pest Outbreak', description: 'All growing crops lose 10% yield.', icon: '🐛', type: 'yieldPenalty', value: 0.1 },
+            { name: 'Solar Flare', description: 'All growing crops advance 1 day faster!', icon: '☀️', type: 'growthSpeedup', value: 1 },
+            { name: 'Water Rationing', description: 'Rainfall is treated as 0mm today.', icon: '🚱', type: 'rainfallOverride', value: 0 },
+            { name: 'Optimal Humidity', description: 'All growing crops receive +10% yield bonus.', icon: '💧', type: 'yieldBonus', value: 0.1 },
+            { name: 'Microbe Bloom', description: 'Crops take 1 extra day to grow.', icon: '🦠', type: 'growthSlowdown', value: 1 },
+        ];
+
+        // New State definitions for linear progression: Plough -> Sow -> Water -> Weed -> Harvest
+        const STAGE_EMOJIS = {
+            'STAGE_0_EMPTY': { bg: 'bg-empty', icon: '◻️', text: 'Empty Plot' },
+            'STAGE_1_PLOUGHED': { bg: 'bg-plowed', icon: '⛏️', text: 'Ploughed' },
+            'STAGE_2_SOWN_READY_TO_WATER': { bg: 'bg-sown', icon: '💧', text: 'Needs Water' },
+            'STAGE_3_WATERED_READY_TO_WEED': { bg: 'bg-growing', icon: '✂️', text: 'Needs Weeding' },
+            'STAGE_4_WEEDED_GROWING': { bg: 'bg-growing', icon: '⏳', text: 'Growing' }, // Passive growth phase
+            'STAGE_5_HARVESTABLE': { bg: 'bg-harvestable', icon: '🧺', text: 'Ready to Harvest' }
+        };
+
+        // --- Game State Variables ---
+        let gameActive = false;
+        let money = STARTING_MONEY;
+        let currentDay = 1;
+        let plots = [];
+        let climate = {};
+        let activePlotId = null; 
+        let currentLevel = 0; 
+        let activeChallenge = null; 
+        let temporaryClimateEffect = {}; 
+        let selectedClimateMode = CLIMATE_MODES.GLOBAL; // Default climate mode
+        let currentMarketCondition = MARKETING_BONUSES[2]; // Default to Normal Market Day
+        
+        // NEW Inventory and Price State
+        let inventory = {}; // Stores {CROP_KEY: quantity}
+        let currentCropPrices = {}; // Stores {CROP_KEY: price}
+        let marketTrendDescription = '';
+
+        // Player State
+        let playerName = 'Astro-Farmer';
+        let playerAvatar = '🧑‍🚀';
+        let playerColor = 'text-green-400';
+
+        // --- DOM Elements ---
+        const loadingIndicator = document.getElementById('loadingIndicator');
+        const startScreen = document.getElementById('startScreen');
+        const gameUI = document.getElementById('gameUI');
+        const startButton = document.getElementById('startButton');
+        const plotsGrid = document.getElementById('plotsGrid');
+        const nextDayButton = document.getElementById('nextDayButton');
+        const actionModal = document.getElementById('actionModal');
+        const actionButtonsContainer = document.getElementById('actionButtons');
+        const seedSelectionContainer = document.getElementById('seedSelection');
+        const climateChallengeAlert = document.getElementById('climateChallenge'); 
+        const dailyChallengeDisplay = document.getElementById('dailyChallengeDisplay'); 
+        const marketConditionDisplay = document.getElementById('marketConditionDisplay'); 
+        const marketDescriptionDisplay = document.getElementById('marketDescriptionDisplay'); // New Market Trend Display
+        const levelUpMessage = document.getElementById('levelUpMessage');
+        const gameEndMessage = document.getElementById('gameEndMessage');
+        const climateModeSelect = document.getElementById('climateModeSelect'); 
+        const guideModal = document.getElementById('guideModal');
+        const marketModal = document.getElementById('marketModal'); // New Market Modal
+        const marketTableBody = document.getElementById('marketTableBody'); // Market Table Body
+        const currentUserIdDisplay = document.getElementById('currentUserId');
+        const marketTrendDescriptionDisplay = document.getElementById('marketTrendDescription');
+
+        // Player Customization Elements
+        const playerNameInput = document.getElementById('playerNameInput');
+        const avatarSelector = document.getElementById('avatarSelector');
+        const colorSelector = document.getElementById('colorSelector');
+        const playerNameDisplay = document.getElementById('playerNameDisplay');
+        const playerAvatarDisplay = document.getElementById('playerAvatarDisplay'); 
+
+
+        // --- Utility Functions ---
+
+        // Simple utility for exponential backoff (retry logic)
+        async function fetchWithRetry(url, options, retries = 3) {
+            const apiKey = ""; // Canvas will inject API key at runtime
+            const apiUrl = `${url}?key=${apiKey}`;
+
+            for (let i = 0; i < retries; i++) {
+                try {
+                    const response = await fetch(apiUrl, options);
+                    if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
+                    return await response.json();
+                } catch (error) {
+                    if (i === retries - 1) throw error;
+                    const delay = Math.pow(2, i) * 1000 + Math.random() * 1000;
+                    // Do not log retries as errors
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+        }
+
+        /**
+         * Mocks fetching NASA climate data using the Gemini API for realistic-sounding data.
+         */
+        async function fetchClimateData() {
+            // Include the selected mode's description in the prompt
+            const modeDescription = selectedClimateMode.description;
+            const prompt = `Generate realistic-sounding climate data for a Martian farming simulator for Day ${currentDay}. The selected climate zone is '${selectedClimateMode.name}'. ${modeDescription} Provide JSON with temperature (integer in Celsius), rainfall (integer in mm), and humidity (integer in percent). Include a short 'challenge' string (10 words max) describing the main weather event. The JSON should only contain the properties 'temperature', 'rainfall', 'humidity', and 'challenge'.`;
+            
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            "temperature": { "type": "INTEGER" },
+                            "rainfall": { "type": "INTEGER" }, 
+                            "humidity": { "type": "INTEGER" },
+                            "challenge": { "type": "STRING" }
+                        },
+                        "propertyOrdering": ["temperature", "rainfall", "humidity", "challenge"]
+                    }
+                }
+            };
+
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent`;
+
+            try {
+                const result = await fetchWithRetry(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const jsonText = result.candidates[0].content.parts[0].text;
+                const data = JSON.parse(jsonText);
+                return data;
+            } catch (error) {
+                console.error("Failed to fetch mock climate data, using default:", error);
+                // Fallback data
+                return {
+                    temperature: Math.floor(Math.random() * 40) - 10,
+                    rainfall: Math.floor(Math.random() * 10),
+                    humidity: Math.floor(Math.random() * 60) + 20,
+                    challenge: "Clear skies and moderate temperatures."
+                };
+            }
+        }
+        
+        /**
+         * Generates dynamic crop prices based on climate/context using the Gemini API.
+         */
+        async function generateDailyPrices() {
+             const cropKeys = Object.keys(CROP_TYPES);
+             const cropNames = cropKeys.map(key => CROP_TYPES[key].name).join(', ');
+             const basePrices = cropKeys.map(key => `${CROP_TYPES[key].name} (Base: ${CROP_TYPES[key].basePrice})`).join('; ');
+             
+             const prompt = `Based on the following global market condition: "${currentMarketCondition.name}: ${currentMarketCondition.description}", the current weather: ${climate.challenge}, and the crops available: ${cropNames}, generate an array of JSON objects for the daily market price of each crop. The prices should fluctuate realistically around their base price. Also include a single 'trend' string summarizing the market outlook (e.g., 'Prices are high due to low supply'). Use the provided keys for the crop list. Base prices: ${basePrices}. The list of crop keys is: ${cropKeys.join(', ')}.`;
+
+            const payload = {
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseMimeType: "application/json",
+                    responseSchema: {
+                        type: "OBJECT",
+                        properties: {
+                            "trend": { "type": "STRING" },
+                            "prices": {
+                                type: "ARRAY",
+                                items: {
+                                    type: "OBJECT",
+                                    properties: {
+                                        "key": { "type": "STRING", enum: cropKeys },
+                                        "price": { "type": "INTEGER" }
+                                    },
+                                    propertyOrdering: ["key", "price"]
+                                }
+                            }
+                        },
+                        propertyOrdering: ["trend", "prices"]
+                    }
+                }
+            };
+
+            const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent`;
+            
+            try {
+                const result = await fetchWithRetry(url, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+
+                const jsonText = result.candidates[0].content.parts[0].text;
+                const data = JSON.parse(jsonText);
+                
+                // Set market trend description
+                marketTrendDescription = data.trend || 'Market trend unavailable.';
+
+                // Convert array to dictionary for easy lookup
+                const newPrices = {};
+                data.prices.forEach(item => {
+                    newPrices[item.key] = item.price;
+                });
+                
+                // Fill in missing crops with their base price as a fallback
+                cropKeys.forEach(key => {
+                    if (newPrices[key] === undefined) {
+                        newPrices[key] = CROP_TYPES[key].basePrice;
+                    }
+                });
+
+                currentCropPrices = newPrices;
+                
+            } catch (error) {
+                console.error("Failed to fetch dynamic market prices, using base prices:", error);
+                marketTrendDescription = 'Market data feed offline. Using stable base prices.';
+                // Fallback: use base prices
+                Object.keys(CROP_TYPES).forEach(key => {
+                    currentCropPrices[key] = CROP_TYPES[key].basePrice;
+                });
+            }
+        }
+
+
+        /**
+         * Adds an animation class to the avatar and removes it after the duration.
+         */
+        function animateAvatar() {
+            playerAvatarDisplay.classList.add('animate-action');
+            setTimeout(() => {
+                playerAvatarDisplay.classList.remove('animate-action');
+            }, 350); // Duration matches CSS animation duration (0.35s)
+        }
+
+
+        function getStageEmoji(plot) {
+            if (plot.state === 'STAGE_4_WEEDED_GROWING' && plot.crop) {
+                // Ensure plot.crop is correctly retrieved if it's stored as a string key
+                const cropDetails = CROP_TYPES[plot.crop.key] || plot.crop; 
+                return cropDetails.emoji; 
+            }
+            return STAGE_EMOJIS[plot.state].icon;
+        }
+
+        function getStageBackground(plot) {
+            return STAGE_EMOJIS[plot.state].bg;
+        }
+
+        function getStageText(plot) {
+            if (plot.state === 'STAGE_4_WEEDED_GROWING' && plot.crop) {
+                 const cropDetails = CROP_TYPES[plot.crop.key] || plot.crop; 
+                return `${cropDetails.name} (${plot.daysToReady} Days)`;
+            }
+            return STAGE_EMOJIS[plot.state].text;
+        }
+        
+        function populateClimateModes() {
+            for (const key in CLIMATE_MODES) {
+                const mode = CLIMATE_MODES[key];
+                const option = document.createElement('option');
+                option.value = key;
+                option.textContent = `${mode.emoji} ${mode.name}`;
+                climateModeSelect.appendChild(option);
+            }
+            climateModeSelect.value = 'GLOBAL'; 
+        }
+
+        function setupCustomization() {
+            // 1. Setup Avatars
+            avatarSelector.innerHTML = '';
+            AVATARS.forEach(avatar => {
+                const btn = document.createElement('button');
+                btn.innerHTML = avatar.emoji;
+                btn.dataset.emoji = avatar.emoji;
+                btn.className = 'text-5xl p-2 rounded-full border-4 border-transparent hover:border-teal-400 transition-all avatar-btn';
+                btn.onclick = () => {
+                    document.querySelectorAll('.avatar-btn').forEach(b => b.classList.remove('border-teal-400'));
+                    btn.classList.add('border-teal-400');
+                    playerAvatar = avatar.emoji;
+                };
+                if (avatar.emoji === playerAvatar) {
+                    btn.classList.add('border-teal-400');
+                }
+                avatarSelector.appendChild(btn);
+            });
+
+            // 2. Setup Colors
+            colorSelector.innerHTML = '';
+            COLORS.forEach(color => {
+                const swatch = document.createElement('div');
+                swatch.dataset.color = color.css;
+                swatch.className = `w-8 h-8 rounded-full border-2 border-gray-700 cursor-pointer color-swatch transition-all`;
+                swatch.style.backgroundColor = color.hex;
+                swatch.onclick = () => {
+                    document.querySelectorAll('.color-swatch').forEach(s => s.classList.add('border-gray-700', 'border-2'));
+                    document.querySelectorAll('.color-swatch').forEach(s => s.classList.remove('border-white', 'border-4', 'scale-110'));
+                    
+                    swatch.classList.remove('border-gray-700', 'border-2');
+                    swatch.classList.add('border-white', 'border-4', 'scale-110');
+                    playerColor = color.css;
+                };
+                if (color.css === playerColor) {
+                    swatch.classList.remove('border-gray-700', 'border-2');
+                    swatch.classList.add('border-white', 'border-4', 'scale-110');
+                }
+                colorSelector.appendChild(swatch);
+            });
+        }
+
+
+        // --- Firebase/Persistence Logic ---
+
+        async function setupFirebase() {
+            if (Object.keys(firebaseConfig).length === 0) {
+                 // In case firebaseConfig is empty, skip firebase setup but allow game to start
+                console.warn("Firebase configuration is missing. Game persistence will not work.");
+                isAuthReady = true;
+                loadingIndicator.classList.add('hidden');
+                startScreen.classList.remove('hidden');
+                return;
+            }
+
+            try {
+                // setLogLevel('debug'); // Uncomment for Firestore debugging
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+                
+                // Sign in with token or anonymously
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                // Wait for auth state to be confirmed
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        currentUserIdDisplay.textContent = userId;
+                        isAuthReady = true;
+                        console.log("Firebase Auth Ready. User ID:", userId);
+                        loadGameState(); // Load data once authenticated
+                    } else {
+                        // Should not happen with anonymous sign-in, but handle case
+                        userId = 'anonymous'; 
+                        currentUserIdDisplay.textContent = userId;
+                        isAuthReady = true;
+                        console.warn("User is not signed in.");
+                        loadingIndicator.classList.add('hidden');
+                        startScreen.classList.remove('hidden');
+                    }
+                });
+
+            } catch (error) {
+                console.error("Firebase setup failed:", error);
+                loadingIndicator.classList.add('hidden');
+                startScreen.classList.remove('hidden');
+            }
+        }
+
+        function loadGameState() {
+            // Path: /artifacts/{appId}/users/{userId}/game_data/main_state
+            const docRef = doc(db, 'artifacts', appId, 'users', userId, 'game_data', 'main_state');
+            
+            // Listen for real-time updates
+            onSnapshot(docRef, (docSnapshot) => {
+                loadingIndicator.classList.add('hidden');
+
+                if (docSnapshot.exists() && !isDataLoaded) {
+                    const savedData = docSnapshot.data();
+                    
+                    // Restore main game state
+                    money = savedData.money || STARTING_MONEY;
+                    currentDay = savedData.currentDay || 1;
+                    plots = savedData.plots || [];
+                    
+                    // Restore customization
+                    playerName = savedData.playerName || playerNameInput.value;
+                    playerAvatar = savedData.playerAvatar || playerAvatar;
+                    playerColor = savedData.playerColor || playerColor;
+                    
+                    // Restore NEW Inventory and Price State
+                    inventory = savedData.inventory || {};
+                    currentCropPrices = savedData.currentCropPrices || {};
+                    marketTrendDescription = savedData.marketTrendDescription || '';
+
+                    // Restore climate and challenges
+                    selectedClimateMode = CLIMATE_MODES[savedData.selectedClimateModeKey] || CLIMATE_MODES.GLOBAL;
+                    currentMarketCondition = savedData.currentMarketCondition || MARKETING_BONUSES[2];
+                    activeChallenge = savedData.activeChallenge || null;
+                    climate = savedData.climate || {};
+
+                    // Ensure plots array is the correct length (for new users/schema changes)
+                    if (plots.length !== PLOT_COUNT) {
+                         console.warn("Saved plot count mismatch, regenerating missing plots.");
+                         startNewGame(false); // Only set defaults, don't show start screen
+                    }
+                    
+                    isDataLoaded = true;
+                    console.log(`Game state loaded for ${playerName} on Day ${currentDay}.`);
+                    
+                    // Update UI elements and render game
+                    startGameUI();
+                } else if (!isDataLoaded) {
+                    // If no data exists and we haven't started a new game yet, show the start screen
+                    isDataLoaded = true;
+                    startScreen.classList.remove('hidden');
+                    console.log("No saved data found. Starting fresh.");
+                }
+            }, (error) => {
+                console.error("Error listening to game state:", error);
+                loadingIndicator.classList.add('hidden');
+                startScreen.classList.remove('hidden');
+            });
+        }
+
+        async function saveGameState() {
+            if (!isAuthReady) return console.warn("Authentication not ready, cannot save.");
+            
+            const docRef = doc(db, 'artifacts', appId, 'users', userId, 'game_data', 'main_state');
+            
+            const stateToSave = {
+                money,
+                currentDay,
+                plots,
+                climate,
+                activeChallenge,
+                currentMarketCondition,
+                playerName,
+                playerAvatar,
+                playerColor,
+                inventory, // NEW
+                currentCropPrices, // NEW
+                marketTrendDescription, // NEW
+                selectedClimateModeKey: Object.keys(CLIMATE_MODES).find(key => CLIMATE_MODES[key].name === selectedClimateMode.name)
+            };
+            
+            try {
+                await setDoc(docRef, stateToSave);
+                // console.log("Game state saved successfully.");
+            } catch (error) {
+                console.error("Failed to save game state:", error);
+            }
+        }
+        
+        function startGameUI() {
+            loadingIndicator.classList.add('hidden');
+            startScreen.classList.add('hidden');
+            gameUI.classList.remove('hidden');
+            gameActive = true;
+            
+            // Re-render all elements based on loaded or new state
+            updateUI();
+            renderPlots();
+            
+            // If prices haven't been loaded/generated yet (new game/fresh load), get them
+            if (Object.keys(currentCropPrices).length === 0) {
+                 generateDailyPrices().then(() => {
+                    updateUI(); // Update UI to show new prices/trend
+                    saveGameState();
+                 });
+            }
+        }
+
+        // --- Game Logic ---
+
+        // Function to set default game state (used for new game or partial load)
+        function startNewGame(showUI = true) {
+            // 1. Capture Player Customization from UI (only on new start)
+            if (showUI) {
+                playerName = playerNameInput.value.trim().substring(0, 20) || 'Astro-Farmer';
+                const selectedKey = climateModeSelect.value;
+                selectedClimateMode = CLIMATE_MODES[selectedKey] || CLIMATE_MODES.GLOBAL;
+            }
+
+            // 2. Initialize fresh state
+            money = STARTING_MONEY;
+            currentDay = 1;
+            plots = [];
+            currentLevel = 0; 
+            currentMarketCondition = MARKETING_BONUSES[2]; 
+            activeChallenge = null; 
+            inventory = {};
+            currentCropPrices = {};
+            marketTrendDescription = '';
+
+
+            for (let i = 0; i < PLOT_COUNT; i++) {
+                plots.push({
+                    id: i,
+                    state: 'STAGE_0_EMPTY',
+                    crop: null,
+                    daysToReady: 0, 
+                    yieldModifier: 1.0 
+                });
+            }
+            
+            // 3. Start the UI and fetch initial climate and prices
+            if (showUI) {
+                startGameUI();
+            }
+
+            updateClimate().then(() => {
+                generateDailyPrices().then(() => {
+                    updateUI();
+                    renderPlots();
+                    saveGameState(); // Save the initial state
+                });
+            });
+        }
+
+        async function updateClimate() {
+            try {
+                const data = await fetchClimateData();
+                climate = data;
+                
+                document.getElementById('climateTemp').textContent = `${climate.temperature}°`;
+                document.getElementById('climateRain').textContent = `${climate.rainfall}mm`;
+                
+                climateChallengeAlert.textContent = `⚠️ Climate Report (${selectedClimateMode.name}): ${climate.challenge}`;
+                climateChallengeAlert.classList.remove('hidden');
+
+            } catch (e) {
+                console.error("Error updating climate:", e);
+            }
+        }
+
+        function updateUI() {
+            document.getElementById('currentDay').textContent = currentDay;
+            document.getElementById('currentMoney').textContent = `💰${money}`;
+            
+            // Update Market Trend Display
+            marketDescriptionDisplay.textContent = `📈 Market Trend: ${marketTrendDescription}`;
+            marketDescriptionDisplay.classList.remove('hidden');
+
+            // NEW: Update Player Info
+            playerNameDisplay.textContent = playerName;
+            playerNameDisplay.className = `text-2xl font-extrabold ${playerColor} truncate`;
+            playerAvatarDisplay.textContent = playerAvatar;
+
+            // Determine current level index based on money
+            let newLevel = 0;
+            for (let i = LEVELS.length - 1; i >= 0; i--) {
+                if (money >= LEVELS[i].goal) {
+                    newLevel = i;
+                    break;
+                }
+            }
+
+            // Level Up Check and Notification
+            if (newLevel > currentLevel) {
+                const levelUpText = `🏆 LEVEL UP! You are now a ${LEVELS[newLevel].name}. New crop(s) unlocked!`;
+                
+                dailyChallengeDisplay.classList.remove('bg-yellow-900', 'text-yellow-200');
+                dailyChallengeDisplay.classList.add('bg-teal-700', 'text-white', 'border-teal-500');
+                dailyChallengeDisplay.textContent = levelUpText;
+                
+                setTimeout(() => {
+                    if(gameActive) {
+                        dailyChallengeDisplay.classList.remove('bg-teal-700', 'text-white', 'border-teal-500');
+                        dailyChallengeDisplay.classList.add('bg-yellow-900', 'text-yellow-200');
+                        if (activeChallenge) {
+                            dailyChallengeDisplay.textContent = `🌍 Challenge: ${activeChallenge.icon} ${activeChallenge.name}: ${activeChallenge.description}`;
+                        } else {
+                            dailyChallengeDisplay.classList.add('hidden');
+                        }
+                    }
+                }, 3000);
+            }
+
+            currentLevel = newLevel; 
+            document.getElementById('currentLevel').textContent = LEVELS[currentLevel].name;
+
+            if (money >= WIN_GOAL) {
+                endGame(true);
+            } else if (money <= 0 && currentDay > 1) {
+                 endGame(false);
+            }
+        }
+
+        function renderPlots() {
+            plotsGrid.innerHTML = '';
+            plots.forEach(plot => {
+                const plotDiv = document.createElement('div');
+                plotDiv.className = 'plot rounded-xl shadow-lg';
+                plotDiv.id = `plot-${plot.id}`;
+                plotDiv.onclick = () => openModal(plot.id);
+                
+                const contentDiv = document.createElement('div');
+                contentDiv.className = `plot-content ${getStageBackground(plot)}`;
+                
+                let progressScale = 1.0;
+                let growthClass = '';
+
+                if (plot.state === 'STAGE_4_WEEDED_GROWING' && plot.crop) {
+                    // Ensure plot.crop is correctly retrieved if it's stored as a string key
+                    const cropDetails = CROP_TYPES[plot.crop.key] || plot.crop; 
+                    const baseTime = cropDetails.baseGrowthTime;
+                    const remaining = plot.daysToReady;
+                    const elapsed = baseTime - remaining;
+                    const progress = elapsed / baseTime;
+                    progressScale = 0.5 + (0.5 * progress); 
+                    growthClass = 'animate-growth';
+                    contentDiv.style.setProperty('--growth-scale', progressScale);
+                }
+
+                contentDiv.innerHTML = `
+                    <div class="icon-large ${growthClass}">
+                        ${getStageEmoji(plot)}
+                    </div>
+                    <p class="text-sm mt-3 font-bold text-gray-200">${getStageText(plot)}</p>
+                    ${plot.state === 'STAGE_4_WEEDED_GROWING' && plot.crop ? 
+                        `<p class="text-xs text-yellow-300 mt-1">Yield: ${Math.round(plot.yieldModifier * 100)}%</p>` : ''}
+                `;
+
+                plotDiv.appendChild(contentDiv);
+                plotsGrid.appendChild(plotDiv);
+            });
+        }
+
+        function openModal(plotId) {
+            activePlotId = plotId;
+            const plot = plots[plotId];
+            
+            document.getElementById('plotStatusText').textContent = getStageText(plot);
+            document.getElementById('plotCropText').textContent = plot.crop ? CROP_TYPES[plot.crop.key].name : 'N/A';
+            
+            if (plot.crop && plot.state === 'STAGE_4_WEEDED_GROWING') {
+                document.getElementById('plotGrowthText').textContent = `${plot.daysToReady} Days (Yield: ${Math.round(plot.yieldModifier * 100)}%)`;
+            } else if (plot.state === 'STAGE_5_HARVESTABLE') {
+                 const cropDetails = CROP_TYPES[plot.crop.key];
+                 const harvestQuantity = Math.floor(BASE_YIELD_QUANTITY * plot.yieldModifier);
+                 document.getElementById('plotGrowthText').innerHTML = `Ready! Yields <span class="text-yellow-300 font-bold">${harvestQuantity} units</span>`;
+            } 
+            else {
+                document.getElementById('plotGrowthText').textContent = 'Awaiting Action...';
+            }
+
+            actionButtonsContainer.innerHTML = '';
+            seedSelectionContainer.innerHTML = '';
+            levelUpMessage.classList.add('hidden'); 
+
+            
+            const actions = getAvailableActions(plot);
+            
+            actions.forEach(action => {
+                const button = document.createElement('button');
+                button.className = 'action-button bg-gray-700 hover:bg-teal-600 text-white font-bold py-3 px-3 rounded-lg shadow-md text-base';
+                
+                let icon = '';
+                if (action.label.includes('Plough')) icon = '🚜';
+                else if (action.label.includes('Sow')) icon = '🌱';
+                else if (action.label.includes('Water')) icon = '💧';
+                else if (action.label.includes('Weed')) icon = '✂️';
+                else if (action.label.includes('Fertilize')) icon = '🧪'; 
+                else if (action.label.includes('Harvest')) icon = '🧺';
+
+                button.innerHTML = `<span class="icon-small">${icon}</span>${action.label} ${action.cost ? '(💰' + action.cost + ')' : ''}`;
+
+                button.disabled = action.cost > money;
+                if (action.cost > money) {
+                    button.title = 'Not enough credits!';
+                }
+
+                button.onclick = () => {
+                    performAction(plotId, action.name, action.cropKey, action.cost || 0);
+                };
+                
+                actionButtonsContainer.appendChild(button);
+            });
+
+            if (actions.some(a => a.name === 'SOW')) {
+                seedSelectionContainer.classList.remove('hidden');
+                
+                const costReductionActive = activeChallenge && activeChallenge.type === 'costReduction';
+
+                Object.keys(CROP_TYPES).forEach(key => {
+                    const crop = CROP_TYPES[key];
+                    
+                    const isUnlocked = money >= crop.unlockedAt;
+                    let displayCost = crop.cost;
+
+                    if (costReductionActive) {
+                        displayCost = Math.floor(crop.cost * activeChallenge.value);
+                    }
+
+                    const seedButton = document.createElement('button');
+                    seedButton.className = 'action-button text-white font-bold py-3 px-3 rounded-xl shadow block w-full mb-2 text-lg';
+                    
+                    if (!isUnlocked) {
+                        seedButton.className = 'bg-gray-800 text-gray-500 font-bold py-3 px-3 rounded-xl shadow block w-full mb-2 cursor-not-allowed border border-gray-600';
+                        seedButton.textContent = `🔒 ${crop.name} (Unlock at 💰${crop.unlockedAt})`;
+                        seedButton.disabled = true;
+                        seedSelectionContainer.appendChild(seedButton);
+                        return;
+                    }
+
+                    seedButton.className = 'action-button bg-purple-700 hover:bg-purple-600 text-white font-bold py-3 px-3 rounded-xl shadow block w-full mb-2';
+                    seedButton.textContent = `${crop.emoji} ${crop.name} (Need: ${crop.waterNeed}, Cost: 💰${displayCost})`;
+                    seedButton.disabled = displayCost > money;
+                    
+                    seedButton.onclick = () => performAction(plotId, 'SOW', key, displayCost);
+                    seedSelectionContainer.appendChild(seedButton);
+                });
+            } else {
+                 seedSelectionContainer.classList.add('hidden');
+            }
+
+            actionModal.classList.remove('hidden');
+        }
+
+        function closeModal() {
+            actionModal.classList.add('hidden');
+            activePlotId = null;
+        }
+        
+        function openGuideModal() {
+            guideModal.classList.remove('hidden');
+        }
+
+        function closeGuideModal() {
+            guideModal.classList.add('hidden');
+        }
+        
+        function openMarketModal() {
+            renderMarketTable();
+            marketModal.classList.remove('hidden');
+        }
+
+        function closeMarketModal() {
+            marketModal.classList.add('hidden');
+        }
+        
+        function renderMarketTable() {
+            marketTableBody.innerHTML = '';
+            document.getElementById('marketConditionInModal').textContent = `${currentMarketCondition.icon} ${currentMarketCondition.name}`;
+
+            Object.keys(CROP_TYPES).forEach(key => {
+                const crop = CROP_TYPES[key];
+                const quantity = inventory[key] || 0;
+                const price = currentCropPrices[key] || crop.basePrice;
+                const effectiveSalePrice = Math.floor(price * currentMarketCondition.modifier);
+                
+                const totalSaleValue = quantity * effectiveSalePrice;
+
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="font-bold whitespace-nowrap">${crop.emoji} ${crop.name}</td>
+                    <td class="text-green-400 font-bold">💰${effectiveSalePrice} / unit</td>
+                    <td>${quantity} units</td>
+                    <td>
+                        <button 
+                            onclick="sellCrop('${key}', ${quantity})"
+                            ${quantity === 0 ? 'disabled' : ''}
+                            class="action-button bg-orange-600 hover:bg-orange-700 text-white font-bold py-2 px-4 rounded-lg shadow-md text-sm disabled:opacity-40 disabled:hover:bg-orange-600">
+                            Sell All (💰${totalSaleValue})
+                        </button>
+                    </td>
+                `;
+                marketTableBody.appendChild(row);
+            });
+        }
+        
+        // Expose function globally for the modal button to work
+        window.sellCrop = function(cropKey, quantity) {
+            if (quantity <= 0) return;
+            
+            const price = currentCropPrices[cropKey] || CROP_TYPES[cropKey].basePrice;
+            const effectiveSalePrice = Math.floor(price * currentMarketCondition.modifier);
+            const totalProfit = quantity * effectiveSalePrice;
+            
+            money += totalProfit;
+            inventory[cropKey] = 0;
+            
+            animateAvatar();
+            renderMarketTable(); // Re-render the market table
+            updateUI();
+            saveGameState();
+        }
+
+
+        function getAvailableActions(plot) {
+            const actions = [];
+            
+            switch (plot.state) {
+                case 'STAGE_0_EMPTY':
+                    // Ploughing is the action for an empty plot
+                    actions.push({ name: 'PLOUGH', label: 'Plough Plot', cost: 0 });
+                    break;
+                case 'STAGE_1_PLOUGHED':
+                    actions.push({ name: 'SOW', label: 'Sow Seed', cost: 0 });
+                    break;
+                case 'STAGE_2_SOWN_READY_TO_WATER':
+                    actions.push({ name: 'WATER', label: 'Water Crop', cost: 0 });
+                    break;
+                case 'STAGE_3_WATERED_READY_TO_WEED':
+                    actions.push({ name: 'WEED', label: 'Weed Plot', cost: 0 });
+                    break;
+                case 'STAGE_4_WEEDED_GROWING':
+                    actions.push({ name: 'WAIT', label: 'Passive Growth...', cost: null });
+                    // Fertilizer Action
+                    actions.push({ name: 'FERTILIZE', label: 'Apply Fertilizer', cost: FERTILIZER_COST });
+                    break;
+                case 'STAGE_5_HARVESTABLE':
+                    actions.push({ name: 'HARVEST', label: `Harvest ${CROP_TYPES[plot.crop.key].name}`, cost: 0 });
+                    break;
+            }
+            return actions;
+        }
+
+        function performAction(plotId, actionName, cropKey = null, actualCost = 0) {
+            const plot = plots[plotId];
+            
+            let actionSuccessful = true;
+
+            switch (actionName) {
+                case 'PLOUGH':
+                    // Action: Ploughing transitions to STAGE_1_PLOUGHED
+                    plot.state = 'STAGE_1_PLOUGHED';
+                    break;
+                case 'SOW':
+                    const cropDetails = CROP_TYPES[cropKey];
+                    if (cropDetails && money >= actualCost) {
+                        money -= actualCost;
+                        plot.state = 'STAGE_2_SOWN_READY_TO_WATER';
+                        // Store only the key and static properties to keep data compact
+                        plot.crop = {
+                            key: cropKey,
+                            name: cropDetails.name,
+                            basePrice: cropDetails.basePrice,
+                            waterNeed: cropDetails.waterNeed
+                        };
+                        plot.daysToReady = cropDetails.baseGrowthTime; 
+                        plot.yieldModifier = 1.0;
+                    } else {
+                        console.error("Cannot sow: Not enough money or crop type missing.");
+                        actionSuccessful = false;
+                    }
+                    break;
+                case 'WATER':
+                    plot.state = 'STAGE_3_WATERED_READY_TO_WEED';
+                    break;
+                case 'WEED':
+                    plot.state = 'STAGE_4_WEEDED_GROWING';
+                    break;
+                case 'FERTILIZE': 
+                    if (money >= actualCost) {
+                        money -= actualCost;
+                        // Reduce days to ready, ensuring it doesn't go below 1 day before harvestable stage
+                        plot.daysToReady = Math.max(1, plot.daysToReady - FERTILIZER_DAYS_REDUCTION); 
+                        // Add a small yield bonus
+                        plot.yieldModifier += FERTILIZER_YIELD_BONUS;
+                        // Cap yield modifier 
+                        if (plot.yieldModifier > 1.5) plot.yieldModifier = 1.5;
+
+                        // Check if it immediately becomes harvestable
+                        if (plot.daysToReady <= 0) {
+                             plot.state = 'STAGE_5_HARVESTABLE';
+                        }
+                    } else {
+                        actionSuccessful = false;
+                    }
+                    break;
+                case 'HARVEST':
+                    if (plot.state === 'STAGE_5_HARVESTABLE') {
+                        // NEW: Harvest to Inventory, not Money
+                        
+                        // Calculate final quantity based on yield modifier
+                        const yieldQuantity = Math.floor(BASE_YIELD_QUANTITY * plot.yieldModifier);
+                        
+                        const cropKey = plot.crop.key;
+                        inventory[cropKey] = (inventory[cropKey] || 0) + yieldQuantity;
+
+                        // Reset plot
+                        plot.state = 'STAGE_0_EMPTY';
+                        plot.crop = null;
+                        plot.daysToReady = 0;
+                        plot.yieldModifier = 1.0;
+                        
+                        console.log(`Harvested ${yieldQuantity} units of ${CROP_TYPES[cropKey].name}. Current inventory: ${inventory[cropKey]}`);
+                    } else {
+                        actionSuccessful = false;
+                    }
+                    break;
+                case 'WAIT':
+                    actionSuccessful = false; // Don't animate for passive state
+                    break;
+            }
+
+            // Only animate the avatar if a real action was performed
+            if (actionSuccessful) {
+                animateAvatar();
+                saveGameState(); // Save state immediately after action
+            }
+
+            closeModal();
+            updateUI();
+            renderPlots();
+        }
+
+
+        function nextDay() {
+            if (!gameActive) return;
+
+            currentDay++;
+            nextDayButton.disabled = true;
+            nextDayButton.textContent = 'Processing...';
+
+            // 1. Select and Apply Daily Challenge (ENVIRONMENTAL)
+            activeChallenge = DAILY_CHALLENGES[Math.floor(Math.random() * DAILY_CHALLENGES.length)];
+            dailyChallengeDisplay.textContent = `🌍 Challenge: ${activeChallenge.icon} ${activeChallenge.name}: ${activeChallenge.description}`;
+            dailyChallengeDisplay.classList.remove('hidden');
+
+            // 2. Select and Apply Market Condition (Global Multiplier)
+            currentMarketCondition = MARKETING_BONUSES[Math.floor(Math.random() * MARKETING_BONUSES.length)];
+            marketConditionDisplay.textContent = `🛒 Global Market: ${currentMarketCondition.icon} ${currentMarketCondition.name}: ${currentMarketCondition.description}`;
+            marketConditionDisplay.classList.remove('hidden');
+            
+            temporaryClimateEffect = {}; 
+            let challengeYieldPenalty = 0;
+            let challengeYieldBonus = 0;
+            let challengeGrowthSpeedup = 0;
+            let challengeGrowthSlowdown = 0;
+            
+            if (activeChallenge.type === 'rainfallOverride') {
+                temporaryClimateEffect.rainfallOverride = activeChallenge.value;
+            } else if (activeChallenge.type === 'yieldPenalty') {
+                challengeYieldPenalty = activeChallenge.value;
+            } else if (activeChallenge.type === 'yieldBonus') {
+                challengeYieldBonus = activeChallenge.value;
+            } else if (activeChallenge.type === 'growthSpeedup') {
+                challengeGrowthSpeedup = activeChallenge.value;
+            } else if (activeChallenge.type === 'growthSlowdown') {
+                challengeGrowthSlowdown = activeChallenge.value;
+            }
+
+            // 3. Update Climate (uses API)
+            updateClimate().then(() => {
+                
+                // 4. Update Dynamic Crop Prices (uses API)
+                generateDailyPrices().then(() => {
+                    
+                    const { temperature, rainfall } = climate;
+
+                    const effectiveRainfall = temporaryClimateEffect.rainfallOverride !== undefined 
+                        ? temporaryClimateEffect.rainfallOverride 
+                        : rainfall;
+
+                    // 5. Process Plots
+                    plots.forEach(plot => {
+                        if (plot.crop) {
+                            const cropDetails = CROP_TYPES[plot.crop.key];
+
+                            // --- Survival Check (Climate Challenge) ---
+                            let dead = false;
+                            
+                            // Crop death if temperature is below freezing
+                            if (temperature < 0) { 
+                                dead = true;
+                            } 
+                            // High water need crop dies if rainfall is completely absent (0mm) 
+                            else if (cropDetails.waterNeed === 'High' && effectiveRainfall === 0 && plot.state !== 'STAGE_2_SOWN_READY_TO_WATER') {
+                                dead = true;
+                            }
+
+                            if (dead) {
+                                // Only reset the plot if it was actively growing
+                                if (plot.state === 'STAGE_4_WEEDED_GROWING') {
+                                    plot.state = 'STAGE_0_EMPTY';
+                                    plot.crop = null;
+                                    plot.daysToReady = 0;
+                                }
+                                return; 
+                            }
+
+                            // --- Passive Progression Check ---
+                            if (plot.state === 'STAGE_4_WEEDED_GROWING') {
+                                
+                                let daysAdvanced = 1 + challengeGrowthSpeedup - challengeGrowthSlowdown;
+                                plot.daysToReady = Math.max(0, plot.daysToReady - daysAdvanced);
+                                
+                                // Apply challenge yield modifier
+                                plot.yieldModifier -= challengeYieldPenalty; 
+                                plot.yieldModifier += challengeYieldBonus;
+                                
+                                // Apply environmental yield modifiers
+                                if (temperature > 30) {
+                                    plot.yieldModifier -= 0.05; // Penalty for extreme heat
+                                } else if (cropDetails.waterNeed === 'High' && effectiveRainfall < 5) {
+                                    plot.yieldModifier -= 0.05; // Penalty for mild drought
+                                } else if (cropDetails.waterNeed === 'Low' && effectiveRainfall > 15) {
+                                    plot.yieldModifier -= 0.05; // Penalty for over-watering
+                                } else if (temperature >= 15 && temperature <= 25) {
+                                    plot.yieldModifier += 0.05; // Bonus for optimal conditions
+                                }
+
+                                // Cap yield modifier 
+                                if (plot.yieldModifier < 0.5) plot.yieldModifier = 0.5;
+                                if (plot.yieldModifier > 1.5) plot.yieldModifier = 1.5;
+
+
+                                if (plot.daysToReady <= 0) {
+                                    plot.state = 'STAGE_5_HARVESTABLE';
+                                }
+                            }
+                        }
+                    });
+
+                    // 6. Update UI and save state
+                    updateUI();
+                    renderPlots();
+                    saveGameState(); 
+                    nextDayButton.disabled = false;
+                    nextDayButton.textContent = 'End Day ▶️';
+                }); // End generateDailyPrices then()
+            }); // End updateClimate then()
+        }
+
+        function endGame(won) {
+            gameActive = false;
+            const endTitle = document.getElementById('endTitle');
+            const endText = document.getElementById('endText');
+
+            if (won) {
+                endTitle.textContent = 'GRAND MASTER SPROUTER!';
+                endTitle.classList.remove('text-red-400');
+                endTitle.classList.add('text-green-400');
+                endText.textContent = `You reached the final goal of 💰${WIN_GOAL} credits on Day ${currentDay} and unlocked all knowledge! The Martian colony is secured.`;
+            } else {
+                endTitle.textContent = 'MISSION FAILED';
+                endTitle.classList.remove('text-green-400');
+                endTitle.classList.add('text-red-400');
+                endText.textContent = `You ran out of funds. The climate challenges proved too difficult. Your final score was 💰${money} credits.`;
+            }
+
+            gameEndMessage.classList.remove('hidden');
+        }
+
+        // --- Event Listeners and Initialization ---
+        startButton.onclick = startNewGame.bind(null, true);
+        nextDayButton.onclick = nextDay;
+
+        document.addEventListener('DOMContentLoaded', () => {
+             // Expose function globally for the modal button to work
+             window.openMarketModal = openMarketModal;
+             window.closeMarketModal = closeMarketModal;
+             window.openGuideModal = openGuideModal;
+             window.closeGuideModal = closeGuideModal;
+             
+             // Populate the climate mode options on load
+             populateClimateModes();
+             // Setup player customization controls
+             setupCustomization(); 
+             // Start Firebase and persistence logic
+             setupFirebase(); 
+        });
+
+    </script>
+</body>
+</html>
